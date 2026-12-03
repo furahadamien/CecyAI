@@ -729,6 +729,25 @@ Configuration (all optional):
 
 Like the other endpoints, this route is `anonymous` and has no application rate limiting.
 
+### Telemetry Analytics
+
+A local report and dashboard read the telemetry tables and the `CecyUsers` registry directly. They live in `analytics/` and are not deployed.
+
+```bash
+az login
+npm run analytics                # last 60 days; prints a summary and writes analytics/output/report.json
+npm run analytics -- --days 120  # any window from 1 to 365 days
+npm run dashboard                # serves http://localhost:4280 (also accepts --days)
+```
+
+The dashboard shows registered users (total, active, deactivated, signups against the previous window of the same length, deactivations, cumulative growth, signup weekdays), active installs, daily activity, rolling retention by install week, the onboarding-to-insights funnel, onboarding errors, AI usage and latency, daily insights, records, sessions, screens, events, user state, audience, and an event property explorer. **Refresh data** regenerates the report for the selected window: a preset from 7 to 365 days or a custom number of days.
+
+- User analytics read only `status`, `createdAt` and `updatedAt`; display names and user IDs are never read. Deactivation time is the `updatedAt` of inactive users.
+- Authentication tries the signed-in Azure CLI account first. Without the `Storage Table Data Reader` role it falls back to the account key, fetched through the Azure CLI at runtime and never written to disk. Force a mode with `--auth login` or `--auth key`.
+- Options: `--days` (1 to 365, default 60, or `ANALYTICS_DAYS`), `--account` (default `cecyrgaf28`), `--subscription`, `--users-table` (default `CecyUsers`, or `USER_REGISTRY_TABLE_NAME`), `--output`, `--port` (dashboard, default 4280). `TELEMETRY_STORAGE_CONNECTION` overrides the account, for example for Azurite.
+- Generated reports are git-ignored. The dashboard listens on `127.0.0.1` only.
+- Retention is rolling: an install counts as retained at day N if it was seen on or after day N, among installs at least N days old.
+
 ## Errors
 
 Supported codes:

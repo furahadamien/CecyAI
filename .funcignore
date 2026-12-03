@@ -5,6 +5,8 @@ local.settings.json
 node_modules
 test
 dist/test
+analytics
+dist/analytics
 fixtures
 *.log
 *.md
