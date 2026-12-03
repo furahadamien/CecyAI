@@ -1,0 +1,73 @@
+name: Deploy Function App
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('test-{0}', github.ref) || 'deploy-production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  AZURE_FUNCTIONAPP_NAME: cecyaiendpoints
+  AZURE_FUNCTIONAPP_URL: https://cecyaiendpoints-gqdahecce6g7dufv.westus3-01.azurewebsites.net
+  NODE_VERSION: "22"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.AZURE_FUNCTIONAPP_NAME }}
+          package: .
+          sku: flexconsumption
+          remote-build: true
+          respect-funcignore: true
+
+      - name: Smoke test
+        run: |
+          # The app restarts after deployment, so allow a few attempts.
+          for attempt in $(seq 1 10); do
+            ai=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$AZURE_FUNCTIONAPP_URL/api/ai" \
+              -H "Content-Type: application/json" -d '{"context":{}}')
+            telemetry=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$AZURE_FUNCTIONAPP_URL/api/telemetry" \
+              -H "Content-Type: application/json" -d '{}')
+            echo "attempt $attempt: ai=$ai telemetry=$telemetry"
+            if [ "$ai" = "400" ] && [ "$telemetry" = "400" ]; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Endpoints did not return the expected validation errors after deployment"
+          exit 1

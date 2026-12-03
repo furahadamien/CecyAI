@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cecy telemetry</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <h1>Cecy telemetry</h1>
+        <p id="meta" class="muted">Loading…</p>
+      </div>
+      <div class="controls">
+        <label>
+          Window
+          <select id="days">
+            <option value="7">7 days</option>
+            <option value="14">14 days</option>
+            <option value="30">30 days</option>
+            <option value="60" selected>60 days</option>
+            <option value="90">90 days</option>
+            <option value="180">180 days</option>
+            <option value="365">365 days</option>
+            <option value="custom">Custom…</option>
+          </select>
+        </label>
+        <input id="customDays" type="number" min="1" max="365" step="1" aria-label="Custom days" placeholder="Days" hidden />
+        <button id="refresh" type="button">Refresh data</button>
+      </div>
+    </header>
+    <p id="status" class="status" hidden></p>
+
+    <main id="dashboard" hidden>
+      <section class="kpis" id="kpis"></section>
+
+      <section class="card wide">
+        <div class="card-head">
+          <h2>Registered users</h2>
+          <select id="userMetric" aria-label="User metric">
+            <option value="totalUsers">Total users</option>
+            <option value="signups">Signups</option>
+            <option value="deactivations">Deactivations</option>
+          </select>
+        </div>
+        <p class="hint">From the user registry (CecyUsers). Signups are first registrations; deactivations are accounts marked inactive.</p>
+        <div id="users"></div>
+      </section>
+
+      <section class="card wide">
+        <div class="card-head">
+          <h2>Daily activity</h2>
+          <select id="dailyMetric" aria-label="Daily metric">
+            <option value="activeInstalls">Active installs</option>
+            <option value="newInstalls">New installs</option>
+            <option value="sessions">Sessions</option>
+            <option value="screenViews">Screen views</option>
+            <option value="events">Events</option>
+          </select>
+        </div>
+        <div id="dailyChart" class="chart"></div>
+      </section>
+
+      <section class="card">
+        <h2>Retention by install week</h2>
+        <p class="hint">Share of installs seen again on or after day N. Blank cells are cohorts too new to measure.</p>
+        <div id="retention"></div>
+      </section>
+
+      <section class="card">
+        <h2>Funnel</h2>
+        <p class="hint">Installs that reached each milestone, among installs new in this window.</p>
+        <div id="funnel"></div>
+      </section>
+
+      <section class="card">
+        <h2>Onboarding</h2>
+        <div id="onboarding"></div>
+      </section>
+
+      <section class="card">
+        <h2>AI</h2>
+        <div id="ai"></div>
+      </section>
+
+      <section class="card">
+        <h2>Daily insights</h2>
+        <div id="insights"></div>
+      </section>
+
+      <section class="card">
+        <h2>Records</h2>
+        <div id="records"></div>
+      </section>
+
+      <section class="card">
+        <h2>Sessions</h2>
+        <div id="sessions"></div>
+      </section>
+
+      <section class="card">
+        <h2>Top screens</h2>
+        <div id="screens"></div>
+      </section>
+
+      <section class="card">
+        <h2>Events</h2>
+        <div id="events"></div>
+      </section>
+
+      <section class="card wide">
+        <h2>User state</h2>
+        <p class="hint">Latest state reported by each install active in this window.</p>
+        <div id="userState" class="state-grid"></div>
+      </section>
+
+      <section class="card wide">
+        <h2>Audience</h2>
+        <p class="hint">Installs active in this window.</p>
+        <div id="audience" class="state-grid"></div>
+      </section>
+
+      <section class="card wide">
+        <div class="card-head">
+          <h2>Event explorer</h2>
+          <select id="eventPicker" aria-label="Event"></select>
+        </div>
+        <div id="explorer" class="state-grid"></div>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

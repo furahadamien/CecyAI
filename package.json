@@ -8,7 +8,9 @@
     "clean": "rimraf dist",
     "prestart": "npm run clean && npm run build",
     "start": "func start",
-    "test": "npm run build && node --test dist/test/*.test.js"
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "analytics": "npm run build && node dist/analytics/report.js",
+    "dashboard": "npm run build && node dist/analytics/server.js"
   },
   "dependencies": {
     "@azure/data-tables": "^13.3.2",
