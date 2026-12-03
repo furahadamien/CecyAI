@@ -35,6 +35,7 @@ export interface InstallRow {
 }
 
 export interface UserRow {
+  displayName: string;
   status: string;
   createdAt: string;
   updatedAt: string;
@@ -78,7 +79,7 @@ export type PropertySummary =
   | { key: string; kind: "numeric"; summary: NumericSummary };
 
 export interface TelemetryReport {
-  schemaVersion: 2;
+  schemaVersion: 3;
   generatedAt: string;
   window: ReportWindow;
   users: {
@@ -93,7 +94,9 @@ export interface TelemetryReport {
     daysToDeactivation: NumericSummary | null;
     signupWeekday: Count[];
     daily: Array<{ day: string; signups: number; deactivations: number; totalUsers: number }>;
+    list: Array<{ displayName: string; status: string; createdAt: string; deactivatedAt: string | null }>;
   };
+  installsByRegion: Array<{ region: string; installs: number; newInWindow: number; activeInWindow: number }>;
   overview: {
     totalInstalls: number;
     newInstalls: number;
@@ -318,7 +321,32 @@ function userMetrics(users: UserRow[], window: ReportWindow): TelemetryReport["u
       (user) => user.key,
     ),
     daily,
+    list: created
+      .map((user) => ({
+        displayName: user.displayName,
+        status: user.status,
+        createdAt: user.createdAt,
+        deactivatedAt: user.status === "inactive" ? user.updatedAt : null,
+      }))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   };
+}
+
+function installsByRegion(
+  installs: InstallRow[],
+  isNew: (install: InstallRow) => boolean,
+  activeIds: Set<string>,
+): TelemetryReport["installsByRegion"] {
+  const regions = new Map<string, TelemetryReport["installsByRegion"][number]>();
+  for (const install of installs) {
+    const region = install.region.toUpperCase() || "unknown";
+    const entry = regions.get(region) ?? { region, installs: 0, newInWindow: 0, activeInWindow: 0 };
+    entry.installs += 1;
+    entry.newInWindow += isNew(install) ? 1 : 0;
+    entry.activeInWindow += activeIds.has(install.installId) ? 1 : 0;
+    regions.set(region, entry);
+  }
+  return [...regions.values()].sort((a, b) => b.installs - a.installs || a.region.localeCompare(b.region));
 }
 
 export function buildReport(
@@ -389,10 +417,11 @@ export function buildReport(
   const stateKeys = [...new Set(activeInstalls.flatMap((install) => Object.keys(install.state)))].sort();
 
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     generatedAt: generatedAt.toISOString(),
     window,
     users: userMetrics(rows.users, window),
+    installsByRegion: installsByRegion(rows.installs, (install) => inWindow(install.installDay), activeIds),
     overview: {
       totalInstalls: rows.installs.length,
       newInstalls: newInstalls.length,

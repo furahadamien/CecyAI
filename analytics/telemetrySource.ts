@@ -124,7 +124,12 @@ export function toInstallRow(entity: Entity): InstallRow {
 }
 
 export function toUserRow(entity: Entity): UserRow {
-  return { status: text(entity.status), createdAt: text(entity.createdAt), updatedAt: text(entity.updatedAt) };
+  return {
+    displayName: text(entity.displayName),
+    status: text(entity.status),
+    createdAt: text(entity.createdAt),
+    updatedAt: text(entity.updatedAt),
+  };
 }
 
 async function readAll(client: TableClient, filter?: string, select?: string[]): Promise<Entity[]> {
@@ -199,8 +204,8 @@ export async function createTelemetrySource(options: SourceOptions): Promise<Tel
         readAll(clients.events, range),
         readAll(clients.daily, range),
         readAll(clients.installs),
-        // Display names are never read.
-        readAll(clients.users, undefined, ["status", "createdAt", "updatedAt"]),
+        // User IDs are not read.
+        readAll(clients.users, undefined, ["displayName", "status", "createdAt", "updatedAt"]),
       ]);
       return {
         events: events.map(toEventRow),

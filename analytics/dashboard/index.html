@@ -50,6 +50,28 @@
 
       <section class="card wide">
         <div class="card-head">
+          <h2>Users</h2>
+          <div class="filters">
+            <input id="userSearch" type="search" placeholder="Search names" aria-label="Search users by name" />
+            <select id="userStatus" aria-label="User status">
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Deactivated</option>
+            </select>
+          </div>
+        </div>
+        <p id="userCount" class="hint"></p>
+        <div id="userList" class="scroll"></div>
+      </section>
+
+      <section class="card wide">
+        <h2>Installs by country/region</h2>
+        <p class="hint">Based on each device's region setting, not its physical location.</p>
+        <div id="regions"></div>
+      </section>
+
+      <section class="card wide">
+        <div class="card-head">
           <h2>Daily activity</h2>
           <select id="dailyMetric" aria-label="Daily metric">
             <option value="activeInstalls">Active installs</option>
