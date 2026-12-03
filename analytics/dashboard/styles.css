@@ -285,3 +285,53 @@ th {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+.filters {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.scroll {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.scroll th {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+}
+
+td.left,
+th.left {
+  text-align: left;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: var(--accent-soft);
+}
+
+.badge.inactive {
+  background: color-mix(in srgb, var(--bad) 25%, transparent);
+}
+
+.share {
+  display: inline-block;
+  width: 80px;
+  height: 8px;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+  background: var(--accent-soft);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.share > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}

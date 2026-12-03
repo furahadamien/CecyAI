@@ -253,16 +253,21 @@ test("maps table entities to analytics rows", () => {
 });
 
 test("summarizes registered users, signups and deactivations", () => {
-  const user = (status: string, createdAt: string, updatedAt = createdAt) => ({ status, createdAt, updatedAt });
+  const user = (displayName: string, status: string, createdAt: string, updatedAt = createdAt) => ({
+    displayName,
+    status,
+    createdAt,
+    updatedAt,
+  });
   const report = buildReport(
     {
       users: [
-        user("active", "2026-10-10T08:00:00.000Z"),
-        user("active", "2026-11-05T10:00:00.000Z", "2026-11-06T09:00:00.000Z"),
-        user("inactive", "2026-11-10T10:00:00.000Z", "2026-11-14T12:00:00.000Z"),
-        user("active", "2026-12-03T01:00:00.000Z"),
-        user("inactive", "2026-09-01T10:00:00.000Z", "2026-10-01T10:00:00.000Z"),
-        user("active", ""),
+        user("Ada", "active", "2026-10-10T08:00:00.000Z"),
+        user("Bea", "active", "2026-11-05T10:00:00.000Z", "2026-11-06T09:00:00.000Z"),
+        user("Cy", "inactive", "2026-11-10T10:00:00.000Z", "2026-11-14T12:00:00.000Z"),
+        user("Di", "active", "2026-12-03T01:00:00.000Z"),
+        user("Ed", "inactive", "2026-09-01T10:00:00.000Z", "2026-10-01T10:00:00.000Z"),
+        user("Nobody", "active", ""),
       ],
       installs: [],
       daily: [],
@@ -272,7 +277,7 @@ test("summarizes registered users, signups and deactivations", () => {
     NOW,
   );
 
-  const { daily, ...users } = report.users;
+  const { daily, list, ...users } = report.users;
   assert.deepEqual(users, {
     total: 5,
     active: 3,
@@ -293,18 +298,65 @@ test("summarizes registered users, signups and deactivations", () => {
   assert.equal(daily.find((day) => day.day === "2026-11-10")?.signups, 1);
   assert.equal(daily.find((day) => day.day === "2026-11-14")?.deactivations, 1);
   assert.equal(daily[daily.length - 1].totalUsers, 5);
+  assert.deepEqual(list, [
+    { displayName: "Di", status: "active", createdAt: "2026-12-03T01:00:00.000Z", deactivatedAt: null },
+    {
+      displayName: "Cy",
+      status: "inactive",
+      createdAt: "2026-11-10T10:00:00.000Z",
+      deactivatedAt: "2026-11-14T12:00:00.000Z",
+    },
+    { displayName: "Bea", status: "active", createdAt: "2026-11-05T10:00:00.000Z", deactivatedAt: null },
+    { displayName: "Ada", status: "active", createdAt: "2026-10-10T08:00:00.000Z", deactivatedAt: null },
+    {
+      displayName: "Ed",
+      status: "inactive",
+      createdAt: "2026-09-01T10:00:00.000Z",
+      deactivatedAt: "2026-10-01T10:00:00.000Z",
+    },
+  ]);
 });
 
-test("user rows never carry display names or identifiers", () => {
-  assert.deepEqual(
-    toUserRow({
-      partitionKey: "users",
-      rowKey: "secret-user-id",
-      displayName: "Jane Doe",
-      status: "active",
-      createdAt: "2026-11-05T10:00:00.000Z",
-      updatedAt: "2026-11-05T10:00:00.000Z",
-    }),
-    { status: "active", createdAt: "2026-11-05T10:00:00.000Z", updatedAt: "2026-11-05T10:00:00.000Z" },
+test("counts all, new and active installs by country/region", () => {
+  const report = buildReport(
+    {
+      users: [],
+      installs: [
+        install("a", "2026-11-20", { region: "US" }),
+        install("b", "2026-09-01", { region: "US" }),
+        install("c", "2026-11-25", { region: "ca" }),
+        install("d", "2026-11-26", { region: "" }),
+        install("e", "2026-11-27", { region: "TZ" }),
+      ],
+      daily: [daily("a", "2026-12-01"), daily("b", "2026-12-01"), daily("d", "2026-12-02")],
+      events: [],
+    },
+    WINDOW,
+    NOW,
   );
+
+  assert.deepEqual(report.installsByRegion, [
+    { region: "US", installs: 2, newInWindow: 1, activeInWindow: 2 },
+    { region: "CA", installs: 1, newInWindow: 1, activeInWindow: 0 },
+    { region: "TZ", installs: 1, newInWindow: 1, activeInWindow: 0 },
+    { region: "unknown", installs: 1, newInWindow: 1, activeInWindow: 1 },
+  ]);
+});
+
+test("user rows carry the display name but never the user ID", () => {
+  const row = toUserRow({
+    partitionKey: "users",
+    rowKey: "secret-user-id",
+    displayName: "Jane Doe",
+    status: "active",
+    createdAt: "2026-11-05T10:00:00.000Z",
+    updatedAt: "2026-11-05T10:00:00.000Z",
+  });
+  assert.deepEqual(row, {
+    displayName: "Jane Doe",
+    status: "active",
+    createdAt: "2026-11-05T10:00:00.000Z",
+    updatedAt: "2026-11-05T10:00:00.000Z",
+  });
+  assert.equal(JSON.stringify(row).includes("secret-user-id"), false);
 });

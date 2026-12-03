@@ -31,6 +31,28 @@ const seconds = (value) => {
   return value >= 60 ? `${Math.floor(value / 60)}m ${Math.round(value % 60)}s` : `${Math.round(value)}s`;
 };
 const millis = (value) => (value === null || value === undefined ? "–" : `${(value / 1000).toFixed(1)}s`);
+const regionNames = new Intl.DisplayNames(undefined, { type: "region" });
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+function regionName(code) {
+  if (!code || code === "unknown") return "Unknown";
+  try {
+    return regionNames.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+function flag(code) {
+  if (!/^[A-Z]{2}$/.test(code)) return "";
+  return String.fromCodePoint(...[...code].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
+}
+
+function formatDate(value) {
+  if (!value) return "–";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : dateTime.format(date);
+}
 const label = (value) =>
   value
     .replace(/^(\d+)_plus$/, "$1+")
@@ -207,6 +229,88 @@ function renderUsers() {
   );
 }
 
+function renderUserList() {
+  const list = report.users?.list;
+  const count = document.getElementById("userCount");
+  if (!list) {
+    count.textContent = "";
+    return fill("userList", empty("This report predates the user list. Select Refresh data."));
+  }
+  const search = document.getElementById("userSearch").value.trim().toLocaleLowerCase();
+  const status = document.getElementById("userStatus").value;
+  const rows = list.filter(
+    (user) =>
+      (status === "all" || user.status === status) &&
+      (!search || user.displayName.toLocaleLowerCase().includes(search)),
+  );
+  count.textContent = `Showing ${rows.length} of ${list.length} users, newest first. Times are in your local time zone.`;
+  if (rows.length === 0) return fill("userList", empty("No users match"));
+
+  const table = el("table");
+  const head = el("tr");
+  head.append(
+    el("th", "", "#"),
+    el("th", "left", "Display name"),
+    el("th", "left", "Account created"),
+    el("th", "left", "Status"),
+    el("th", "left", "Deactivated"),
+  );
+  table.append(head);
+  rows.forEach((user, index) => {
+    const row = el("tr");
+    const badge = el("span", `badge ${user.status}`, user.status === "inactive" ? "Deactivated" : "Active");
+    const statusCell = el("td", "left");
+    statusCell.append(badge);
+    row.append(
+      el("td", "", index + 1),
+      el("td", "left", user.displayName || "(no name)"),
+      el("td", "left", formatDate(user.createdAt)),
+      statusCell,
+      el("td", "left", user.deactivatedAt ? formatDate(user.deactivatedAt) : ""),
+    );
+    table.append(row);
+  });
+  fill("userList", table);
+}
+
+function renderRegions() {
+  const regions = report.installsByRegion;
+  if (!regions) return fill("regions", empty("This report predates region data. Select Refresh data."));
+  if (regions.length === 0) return fill("regions", empty("No installs yet"));
+  const total = regions.reduce((sum, region) => sum + region.installs, 0);
+  const max = Math.max(...regions.map((region) => region.installs));
+  const table = el("table");
+  const head = el("tr");
+  head.append(
+    el("th", "left", "Country/region"),
+    el("th", "left", "Share of installs"),
+    el("th", "", "All installs"),
+    el("th", "", `New in ${report.window.days} days`),
+    el("th", "", `Active in ${report.window.days} days`),
+  );
+  table.append(head);
+  for (const region of regions) {
+    const row = el("tr");
+    const name = el("td", "left", `${flag(region.region)} ${regionName(region.region)}`.trim());
+    name.title = region.region;
+    const shareCell = el("td", "left");
+    const bar = el("span", "share");
+    const fillBar = el("span");
+    fillBar.style.setProperty("width", `${(region.installs / max) * 100}%`);
+    bar.append(fillBar);
+    shareCell.append(bar, document.createTextNode(percent(region.installs / total)));
+    row.append(
+      name,
+      shareCell,
+      el("td", "", number(region.installs)),
+      el("td", "", number(region.newInWindow)),
+      el("td", "", number(region.activeInWindow)),
+    );
+    table.append(row);
+  }
+  fill("regions", table);
+}
+
 function renderRetention() {
   const { days, cohorts } = report.retention;
   if (cohorts.length === 0) return fill("retention", empty());
@@ -357,6 +461,8 @@ function render() {
   renderMeta();
   renderKpis();
   renderUsers();
+  renderUserList();
+  renderRegions();
   renderDaily();
   renderRetention();
   renderFunnel();
@@ -370,7 +476,10 @@ function render() {
   grouped("userState", report.userState.map((item) => ({ title: item.key, counts: item.values })));
   grouped(
     "audience",
-    Object.entries(report.breakdowns).map(([title, counts]) => ({ title, counts })),
+    Object.entries(report.breakdowns).map(([title, counts]) => ({
+      title,
+      counts: title === "region" ? counts.map((count) => ({ ...count, value: regionName(count.value) })) : counts,
+    })),
   );
   renderExplorer();
   document.getElementById("dashboard").hidden = false;
@@ -433,6 +542,8 @@ document.getElementById("days").addEventListener("change", (event) => {
 });
 document.getElementById("customDays").addEventListener("keydown", (event) => event.key === "Enter" && refresh());
 document.getElementById("userMetric").addEventListener("change", () => report && renderUsers());
+document.getElementById("userSearch").addEventListener("input", () => report && renderUserList());
+document.getElementById("userStatus").addEventListener("change", () => report && renderUserList());
 document.getElementById("dailyMetric").addEventListener("change", () => report && renderDaily());
 document.getElementById("eventPicker").addEventListener("change", () => report && renderExplorer());
 load().catch((error) => setStatus(`Could not load report: ${error.message}`));
