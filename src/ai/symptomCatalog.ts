@@ -46,9 +46,60 @@ export const EXPANDED_SYMPTOM_CODES = [
   "libido",
 ] as const;
 
-export type SymptomCatalogVersion = 1 | 2;
+export const COMPREHENSIVE_SYMPTOM_CODES = [
+  ...EXPANDED_SYMPTOM_CODES,
+  // Pain and discomfort
+  "migraine",
+  "ovulation_pain",
+  "pain_during_sex",
+  "leg_pain",
+  "neck_shoulder_tension",
+  "abdominal_pain",
+  "vulvar_pain",
+  "body_aches",
+  // Mood and focus
+  "crying_spells",
+  "overwhelmed",
+  "low_motivation",
+  "stress",
+  "sensitivity",
+  "calm",
+  "happy",
+  "energetic_mood",
+  // Energy and sleep
+  "oversleeping",
+  "vivid_dreams",
+  "restless_sleep",
+  "waking_early",
+  "afternoon_crash",
+  // Digestion and appetite
+  "gas",
+  "heartburn",
+  "sweet_cravings",
+  "salty_cravings",
+  "increased_appetite",
+  "decreased_appetite",
+  "increased_thirst",
+  // Skin and hair
+  "hair_shedding",
+  "oily_hair",
+  "skin_rash",
+  "skin_sensitivity",
+  // Other body changes
+  "water_retention",
+  "heart_palpitations",
+  "chills",
+  "fever",
+  "congestion",
+  "frequent_urination",
+  "unusual_discharge_odor",
+  "weight_fluctuation",
+] as const;
+
+export type SymptomCatalogVersion = 1 | 2 | 3;
 export type LegacySymptomCode = (typeof LEGACY_SYMPTOM_CODES)[number];
 export type ExpandedSymptomCode = (typeof EXPANDED_SYMPTOM_CODES)[number];
+export type ComprehensiveSymptomCode = (typeof COMPREHENSIVE_SYMPTOM_CODES)[number];
 
 export type CatalogVersionResult =
   | { success: true; version: SymptomCatalogVersion }
@@ -58,25 +109,34 @@ export function parseSymptomCatalogVersion(value: string | null | undefined): Ca
   if (value === null || value === undefined) {
     return { success: true, version: 1 };
   }
-  if (value === "1" || value === "2") {
+  if (value === "1" || value === "2" || value === "3") {
     return { success: true, version: Number(value) as SymptomCatalogVersion };
   }
   return {
     success: false,
-    message: `${SYMPTOM_CATALOG_HEADER} must be 1 or 2`,
+    message: `${SYMPTOM_CATALOG_HEADER} must be 1, 2, or 3`,
   };
 }
 
 export function symptomCodesForVersion(
   version: SymptomCatalogVersion,
-): typeof LEGACY_SYMPTOM_CODES | typeof EXPANDED_SYMPTOM_CODES {
-  return version === 1 ? LEGACY_SYMPTOM_CODES : EXPANDED_SYMPTOM_CODES;
+):
+  | typeof LEGACY_SYMPTOM_CODES
+  | typeof EXPANDED_SYMPTOM_CODES
+  | typeof COMPREHENSIVE_SYMPTOM_CODES {
+  if (version === 1) return LEGACY_SYMPTOM_CODES;
+  if (version === 2) return EXPANDED_SYMPTOM_CODES;
+  return COMPREHENSIVE_SYMPTOM_CODES;
+}
+
+export function maxSymptomsForVersion(version: SymptomCatalogVersion): number {
+  return version === 1 ? 20 : symptomCodesForVersion(version).length;
 }
 
 export function isSymptomCode(
   value: unknown,
   version: SymptomCatalogVersion,
-): value is ExpandedSymptomCode {
+): value is ComprehensiveSymptomCode {
   return (
     typeof value === "string" &&
     (symptomCodesForVersion(version) as readonly string[]).includes(value)

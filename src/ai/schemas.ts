@@ -1,7 +1,9 @@
 import { z } from "zod";
 import {
+  COMPREHENSIVE_SYMPTOM_CODES,
   isSymptomCode,
   LEGACY_SYMPTOM_CODES,
+  maxSymptomsForVersion,
   symptomCodesForVersion,
   type SymptomCatalogVersion,
 } from "./symptomCatalog";
@@ -36,7 +38,7 @@ export function createNormalizedSymptomsSchema(version: SymptomCatalogVersion) {
               }
             }),
         )
-        .max(version === 1 ? 20 : 39)
+        .max(maxSymptomsForVersion(version))
         .superRefine((symptoms, context) => {
           const seen = new Set<string>();
           symptoms.forEach((symptom, index) => {
@@ -75,7 +77,7 @@ const FactValueSchema = z.union([
   FactScalarSchema,
   z.array(FactScalarSchema).max(20),
   FactObjectSchema,
-  z.array(FactObjectSchema).max(39),
+  z.array(FactObjectSchema).max(COMPREHENSIVE_SYMPTOM_CODES.length),
 ]);
 
 export const FactsSchema = z
@@ -102,10 +104,10 @@ function createCatalogFactsSchema(version: SymptomCatalogVersion) {
         });
         return;
       }
-      if (facts.symptoms.length > (version === 1 ? 20 : 39)) {
+      if (facts.symptoms.length > maxSymptomsForVersion(version)) {
         context.addIssue({
           code: "custom",
-          message: `symptoms may contain at most ${version === 1 ? 20 : 39} items`,
+          message: `symptoms may contain at most ${maxSymptomsForVersion(version)} items`,
           path: ["symptoms"],
         });
       }
@@ -169,7 +171,7 @@ export function createDailyWellnessContextSchema(version: SymptomCatalogVersion)
     .object({
       cycleDay: z.number().int().min(1).max(100).optional(),
       estimatedPhase: z.string().trim().min(1).max(80).optional(),
-      symptoms: z.array(createWellnessSymptomSchema(version)).max(version === 1 ? 20 : 39),
+      symptoms: z.array(createWellnessSymptomSchema(version)).max(maxSymptomsForVersion(version)),
       activityLevel: z.string().trim().min(1).max(80),
       preferredExercises: z.array(shortText).max(20),
       dietaryPreference: z.string().trim().min(1).max(100),
@@ -251,87 +253,91 @@ const DailyBleedingSchema = z
     }
   });
 
-export const DailyInsightsV2ContextSchema = z
-  .object({
-    schemaVersion: z.literal(2),
-    cycleDay: z.number().int().min(1).max(100).nullable(),
-    phase: z
-      .object({
-        value: z.enum(["menstrual", "follicular", "ovulation", "luteal"]).nullable(),
-        basis: z.enum(["recorded_bleeding", "estimated", "unknown"]),
-        limitations: z.array(z.enum(PhaseLimitationCodes)).max(6),
-      })
-      .strict()
-      .superRefine((phase, context) => {
-        if (new Set(phase.limitations).size !== phase.limitations.length) {
-          context.addIssue({
-            code: "custom",
-            message: "phase limitations must be unique",
-            path: ["limitations"],
-          });
-        }
-        if (phase.basis === "unknown" && phase.value !== null) {
-          context.addIssue({
-            code: "custom",
-            message: "phase value must be null when basis is unknown",
-            path: ["value"],
-          });
-        }
-      }),
-    symptoms: z.array(createWellnessSymptomSchema(2)).max(39),
-    dailyBleeding: DailyBleedingSchema.nullable(),
-    preferences: DailyInsightsPreferencesSchema,
-    requestedSections: z
-      .array(z.enum(DailyInsightSectionKinds))
-      .min(1)
-      .max(DailyInsightSectionKinds.length)
-      .superRefine((sections, context) => {
-        const seen = new Set<string>();
-        sections.forEach((section, index) => {
-          if (seen.has(section)) {
+export function createDailyInsightsV2ContextSchema(version: SymptomCatalogVersion) {
+  return z
+    .object({
+      schemaVersion: z.literal(2),
+      cycleDay: z.number().int().min(1).max(100).nullable(),
+      phase: z
+        .object({
+          value: z.enum(["menstrual", "follicular", "ovulation", "luteal"]).nullable(),
+          basis: z.enum(["recorded_bleeding", "estimated", "unknown"]),
+          limitations: z.array(z.enum(PhaseLimitationCodes)).max(PhaseLimitationCodes.length),
+        })
+        .strict()
+        .superRefine((phase, context) => {
+          if (new Set(phase.limitations).size !== phase.limitations.length) {
             context.addIssue({
               code: "custom",
-              message: "requested sections must be unique",
-              path: [index],
+              message: "phase limitations must be unique",
+              path: ["limitations"],
             });
           }
-          seen.add(section);
+          if (phase.basis === "unknown" && phase.value !== null) {
+            context.addIssue({
+              code: "custom",
+              message: "phase value must be null when basis is unknown",
+              path: ["value"],
+            });
+          }
+        }),
+      symptoms: z.array(createWellnessSymptomSchema(version)).max(maxSymptomsForVersion(version)),
+      dailyBleeding: DailyBleedingSchema.nullable(),
+      preferences: DailyInsightsPreferencesSchema,
+      requestedSections: z
+        .array(z.enum(DailyInsightSectionKinds))
+        .min(1)
+        .max(DailyInsightSectionKinds.length)
+        .superRefine((sections, context) => {
+          const seen = new Set<string>();
+          sections.forEach((section, index) => {
+            if (seen.has(section)) {
+              context.addIssue({
+                code: "custom",
+                message: "requested sections must be unique",
+                path: [index, "kind"],
+              });
+            }
+            seen.add(section);
+          });
+        }),
+    })
+    .strict()
+    .superRefine((dailyInsights, context) => {
+      if (
+        dailyInsights.phase.basis === "recorded_bleeding" &&
+        (dailyInsights.phase.value !== "menstrual" ||
+          dailyInsights.dailyBleeding?.state !== "bleeding")
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: "recorded_bleeding phase requires today's bleeding observation",
+          path: ["phase", "basis"],
         });
-      }),
-  })
-  .strict()
-  .superRefine((dailyInsights, context) => {
-    if (
-      dailyInsights.phase.basis === "recorded_bleeding" &&
-      (dailyInsights.phase.value !== "menstrual" ||
-        dailyInsights.dailyBleeding?.state !== "bleeding")
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "recorded_bleeding phase requires today's bleeding observation",
-        path: ["phase", "basis"],
-      });
-    }
-    if (dailyInsights.phase.basis === "estimated" && dailyInsights.phase.value === null) {
-      context.addIssue({
-        code: "custom",
-        message: "estimated phase requires a phase value",
-        path: ["phase", "value"],
-      });
-    }
-    if (
-      dailyInsights.dailyBleeding?.state === "bleeding" &&
-      dailyInsights.phase.basis === "estimated" &&
-      dailyInsights.phase.value !== "menstrual" &&
-      !dailyInsights.phase.limitations.includes("conflicting_evidence")
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "conflicting phase and bleeding evidence must be identified",
-        path: ["phase", "limitations"],
-      });
-    }
-  });
+      }
+      if (dailyInsights.phase.basis === "estimated" && dailyInsights.phase.value === null) {
+        context.addIssue({
+          code: "custom",
+          message: "estimated phase requires a phase value",
+          path: ["phase", "value"],
+        });
+      }
+      if (
+        dailyInsights.dailyBleeding?.state === "bleeding" &&
+        dailyInsights.phase.basis === "estimated" &&
+        dailyInsights.phase.value !== "menstrual" &&
+        !dailyInsights.phase.limitations.includes("conflicting_evidence")
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: "conflicting phase and bleeding evidence must be identified",
+          path: ["phase", "limitations"],
+        });
+      }
+    });
+}
+
+export const DailyInsightsV2ContextSchema = createDailyInsightsV2ContextSchema(2);
 
 const AvailableDailyInsightSectionSchema = z
   .object({
@@ -360,10 +366,7 @@ export const DailyInsightsV2Schema = z
     schemaVersion: z.literal(2),
     sections: z
       .array(
-        z.discriminatedUnion("status", [
-          AvailableDailyInsightSectionSchema,
-          UnavailableDailyInsightSectionSchema,
-        ]),
+        z.union([AvailableDailyInsightSectionSchema, UnavailableDailyInsightSectionSchema]),
       )
       .min(1)
       .max(DailyInsightSectionKinds.length)
@@ -409,7 +412,7 @@ export function createCycleSummaryContextSchema(version: SymptomCatalogVersion) 
       periodLength: z.number().int().min(1).max(30),
       commonSymptoms: z
         .array(z.enum(symptomCodesForVersion(version)))
-        .max(version === 1 ? 20 : 39),
+        .max(maxSymptomsForVersion(version)),
       observations: z.array(z.string().trim().min(1).max(500)).max(30),
     })
     .strict();
@@ -432,7 +435,9 @@ export const AnswerCycleQuestionContextSchema = createAnswerCycleQuestionContext
 
 export type ExplainInsightContext = z.infer<ReturnType<typeof createExplainInsightContextSchema>>;
 export type DailyWellnessContext = z.infer<ReturnType<typeof createDailyWellnessContextSchema>>;
-export type DailyInsightsV2Context = z.infer<typeof DailyInsightsV2ContextSchema>;
+export type DailyInsightsV2Context = z.infer<
+  ReturnType<typeof createDailyInsightsV2ContextSchema>
+>;
 export type CycleSummaryContext = z.infer<ReturnType<typeof createCycleSummaryContextSchema>>;
 export type AnswerCycleQuestionContext = z.infer<
   ReturnType<typeof createAnswerCycleQuestionContextSchema>

@@ -3,6 +3,7 @@ import test from "node:test";
 import type { HttpRequest, InvocationContext } from "@azure/functions";
 import { createNormalizedSymptomsSchema } from "../src/ai/schemas";
 import {
+  COMPREHENSIVE_SYMPTOM_CODES,
   EXPANDED_SYMPTOM_CODES,
   LEGACY_SYMPTOM_CODES,
   SYMPTOM_CATALOG_HEADER,
@@ -16,11 +17,19 @@ const additions = EXPANDED_SYMPTOM_CODES.filter(
   (code) => !(LEGACY_SYMPTOM_CODES as readonly string[]).includes(code),
 );
 
-test("defines 13 legacy codes and 39 unique expanded codes", () => {
+const v3Additions = COMPREHENSIVE_SYMPTOM_CODES.filter(
+  (code) => !(EXPANDED_SYMPTOM_CODES as readonly string[]).includes(code),
+);
+
+test("defines 13 legacy codes, 39 v2 codes, and 79 unique v3 codes", () => {
   assert.equal(LEGACY_SYMPTOM_CODES.length, 13);
   assert.equal(EXPANDED_SYMPTOM_CODES.length, 39);
   assert.equal(new Set(EXPANDED_SYMPTOM_CODES).size, 39);
   assert.deepEqual(EXPANDED_SYMPTOM_CODES.slice(0, 13), LEGACY_SYMPTOM_CODES);
+  assert.equal(COMPREHENSIVE_SYMPTOM_CODES.length, 79);
+  assert.equal(new Set(COMPREHENSIVE_SYMPTOM_CODES).size, 79);
+  assert.deepEqual(COMPREHENSIVE_SYMPTOM_CODES.slice(0, 39), EXPANDED_SYMPTOM_CODES);
+  assert.equal(v3Additions.length, 40);
 });
 
 test("defaults missing catalog negotiation to v1 and accepts explicit versions", () => {
@@ -28,14 +37,15 @@ test("defaults missing catalog negotiation to v1 and accepts explicit versions",
   assert.deepEqual(parseSymptomCatalogVersion(null), { success: true, version: 1 });
   assert.deepEqual(parseSymptomCatalogVersion("1"), { success: true, version: 1 });
   assert.deepEqual(parseSymptomCatalogVersion("2"), { success: true, version: 2 });
+  assert.deepEqual(parseSymptomCatalogVersion("3"), { success: true, version: 3 });
   assert.equal(parseSymptomCatalogVersion(" 2 ").success, false);
-  assert.equal(parseSymptomCatalogVersion("3").success, false);
+  assert.equal(parseSymptomCatalogVersion("4").success, false);
 });
 
 test("rejects an unsupported catalog header before parsing the body", async () => {
   let parsedBody = false;
   const request = {
-    headers: new Headers([[SYMPTOM_CATALOG_HEADER, "3"]]),
+    headers: new Headers([[SYMPTOM_CATALOG_HEADER, "4"]]),
     arrayBuffer: async () => {
       parsedBody = true;
       return new ArrayBuffer(0);
@@ -51,9 +61,55 @@ test("rejects an unsupported catalog header before parsing the body", async () =
     success: false,
     error: {
       code: "INVALID_REQUEST",
-      message: `${SYMPTOM_CATALOG_HEADER} must be 1 or 2`,
+      message: `${SYMPTOM_CATALOG_HEADER} must be 1, 2, or 3`,
     },
   });
+});
+
+test("v3 accepts all 79 symptom codes while v2 rejects v3-only codes", () => {
+  for (const code of v3Additions) {
+    assert.equal(
+      createNormalizedSymptomsSchema(3).safeParse({
+        symptoms: [{ type: code, severity: "mild" }],
+      }).success,
+      true,
+      `v3 should accept ${code}`,
+    );
+    assert.equal(
+      createNormalizedSymptomsSchema(2).safeParse({
+        symptoms: [{ type: code, severity: "mild" }],
+      }).success,
+      false,
+      `v2 should reject ${code}`,
+    );
+  }
+  assert.equal(
+    validateAIRequest(
+      {
+        task: "daily_insights_v2",
+        context: {
+          schemaVersion: 2,
+          cycleDay: 14,
+          phase: { value: "ovulation", basis: "estimated", limitations: ["phase_boundary_uncertain"] },
+          symptoms: [
+            { type: "ovulation_pain", severity: "mild" },
+            { type: "migraine", severity: "moderate" },
+          ],
+          dailyBleeding: null,
+          preferences: {
+            activityLevel: "moderately_active",
+            preferredExercises: ["walking"],
+            dietaryPreference: "none",
+            foodAllergies: [],
+            userGoals: ["manage_symptoms"],
+          },
+          requestedSections: ["self_care", "food"],
+        },
+      },
+      3,
+    ).success,
+    true,
+  );
 });
 
 test("passes an explicit v2 HTTP header through to the task handler", async () => {
