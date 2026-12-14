@@ -788,6 +788,80 @@ test("daily insights instructions preserve phase, allergy, and skincare boundari
   assert.match(instructions, /in the same order as requested/);
   assert.match(instructions, /Null preferences are unknown/);
   assert.match(instructions, /does not establish hormone levels, confirmed ovulation/);
-  assert.match(instructions, /Never recommend a supplied allergen/);
+  assert.match(instructions, /Never recommend.*supplied allergen/i);
   assert.match(instructions, /do not recommend prescription products, retinoids/);
+  assert.match(instructions, /spinach-and-lentil soup/);
+  assert.match(instructions, /avoid generic platitudes/i);
+});
+
+test("daily wellness recommendation instructions ask for concrete foods and durations", () => {
+  const instructions = taskInstructionsFor("daily_wellness_recommendation", 2);
+  assert.match(instructions, /realistic, tangible/i);
+  assert.match(instructions, /name concrete meals or snacks/i);
+  assert.match(instructions, /realistic durations/i);
+});
+
+test("policy allows realistic tangible food, movement, and comfort suggestions", async () => {
+  const response = await processAIRequest(
+    {
+      task: "daily_insights_v2",
+      context: {
+        ...completeContext,
+        phase: { value: "menstrual", basis: "recorded_bleeding", limitations: [] },
+        dailyBleeding: { state: "bleeding", flow: "moderate" },
+        symptoms: [{ type: "cramps", severity: "moderate" }],
+      },
+    },
+    {
+      dailyInsightsV2: async () => ({
+        schemaVersion: 2,
+        sections: [
+          {
+            kind: "self_care",
+            status: "available",
+            suggestions: ["Place a warm heating pad on your lower abdomen for 15–20 minutes."],
+            unavailableReason: null,
+          },
+          {
+            kind: "food",
+            status: "available",
+            suggestions: [
+              "Have a warm bowl of spinach-and-lentil soup with a squeeze of lemon for iron and vitamin C.",
+              "Snack on pumpkin seeds with orange slices or berries.",
+            ],
+            unavailableReason: null,
+          },
+          {
+            kind: "movement",
+            status: "available",
+            suggestions: ["Try 5 minutes of cat-cow and child's pose stretches or a 15-minute easy walk."],
+            unavailableReason: null,
+          },
+          {
+            kind: "hydration",
+            status: "available",
+            suggestions: ["Sip warm ginger or chamomile tea between glasses of water."],
+            unavailableReason: null,
+          },
+          {
+            kind: "recovery",
+            status: "available",
+            suggestions: ["Dim screens 45 minutes before bed and aim for an earlier wind-down tonight."],
+            unavailableReason: null,
+          },
+          {
+            kind: "skincare",
+            status: "available",
+            suggestions: ["Stick to a gentle fragrance-free cleanser and a lightweight moisturizer."],
+            unavailableReason: null,
+          },
+        ],
+        explanation: "Suggestions reflect recorded period bleeding and moderate cramps alongside your preferences.",
+        safetyMessage: null,
+      }),
+    },
+    2,
+  );
+
+  assert.equal(response.status, 200);
 });
