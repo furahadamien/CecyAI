@@ -1,8 +1,8 @@
 import {
-  DailyInsightsV2ContextSchema,
   NormalizeSymptomsContextSchema,
   createAnswerCycleQuestionContextSchema,
   createCycleSummaryContextSchema,
+  createDailyInsightsV2ContextSchema,
   createDailyWellnessContextSchema,
   createExplainInsightContextSchema,
 } from "../ai/schemas";
@@ -103,7 +103,7 @@ export function validateAIRequest(
         : invalidContext(body.task, result.error.issues[0]?.path ?? []);
     }
     case "daily_insights_v2": {
-      if (catalogVersion !== 2) {
+      if (catalogVersion < 2) {
         return {
           success: false,
           code: "INVALID_REQUEST",
@@ -117,7 +117,7 @@ export function validateAIRequest(
           message: "request contains unsupported fields",
         };
       }
-      const result = DailyInsightsV2ContextSchema.safeParse(body.context);
+      const result = createDailyInsightsV2ContextSchema(catalogVersion).safeParse(body.context);
       return result.success
         ? {
             success: true,
