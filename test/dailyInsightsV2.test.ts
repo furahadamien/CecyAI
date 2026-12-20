@@ -865,3 +865,33 @@ test("policy allows realistic tangible food, movement, and comfort suggestions",
 
   assert.equal(response.status, 200);
 });
+
+test("accepts valid optional upcomingSymptoms and rejects duplicates or out-of-range days", () => {
+  assert.equal(
+    DailyInsightsV2ContextSchema.safeParse({
+      ...completeContext,
+      upcomingSymptoms: [
+        { type: "acne", daysUntil: 2, source: "personal" },
+        { type: "bloating", daysUntil: 0, source: "baseline" },
+      ],
+    }).success,
+    true,
+  );
+  assert.equal(
+    DailyInsightsV2ContextSchema.safeParse({
+      ...completeContext,
+      upcomingSymptoms: [
+        { type: "acne", daysUntil: 1, source: "personal" },
+        { type: "acne", daysUntil: 2, source: "learning" },
+      ],
+    }).success,
+    false,
+  );
+  assert.equal(
+    DailyInsightsV2ContextSchema.safeParse({
+      ...completeContext,
+      upcomingSymptoms: [{ type: "acne", daysUntil: 6, source: "personal" }],
+    }).success,
+    false,
+  );
+});

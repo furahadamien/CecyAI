@@ -282,6 +282,31 @@ export function createDailyInsightsV2ContextSchema(version: SymptomCatalogVersio
           }
         }),
       symptoms: z.array(createWellnessSymptomSchema(version)).max(maxSymptomsForVersion(version)),
+      upcomingSymptoms: z
+        .array(
+          z
+            .object({
+              type: z.enum(symptomCodesForVersion(version)),
+              daysUntil: z.number().int().min(0).max(5),
+              source: z.enum(["personal", "learning", "baseline"]),
+            })
+            .strict(),
+        )
+        .max(8)
+        .superRefine((items, context) => {
+          const seen = new Set<string>();
+          items.forEach((item, index) => {
+            if (seen.has(item.type)) {
+              context.addIssue({
+                code: "custom",
+                message: "upcoming symptoms must be unique",
+                path: [index, "type"],
+              });
+            }
+            seen.add(item.type);
+          });
+        })
+        .optional(),
       dailyBleeding: DailyBleedingSchema.nullable(),
       preferences: DailyInsightsPreferencesSchema,
       requestedSections: z
